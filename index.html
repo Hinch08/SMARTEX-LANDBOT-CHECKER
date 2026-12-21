@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Smartex Kenya Systems Land Checker Bot — verify land and check for legal disputes instantly from official records." />
+  <title>Land Checker Bot : Smartex Kenya Systems</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ===== NAV ===== -->
+  <header class="nav" id="top">
+    <div class="container nav__inner">
+      <a href="https://smartex-kenya-systems.netlify.app/" class="logo">
+        <span class="logo__text">Smartex <em>Kenya Systems</em></span>
+      </a>
+
+      <nav class="nav__links" id="navLinks">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">What you get</a>
+        <a href="https://smartex-kenya-systems.netlify.app/#about">About</a>
+        <a href="#checker" class="btn btn--small">Check land now</a>
+      </nav>
+
+      <button class="nav__toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===== HERO ===== -->
+  <section class="hero">
+    <div class="hero__glow" aria-hidden="true"></div>
+    <div class="container hero__inner">
+      <div class="hero__content reveal">
+        <span class="eyebrow">Land Checker Bot</span>
+        <h1>Verify land <span class="grad">before you buy.</span></h1>
+        <p class="lead">
+          Check whether a parcel of land has a legal dispute instantly. Our bot
+          searches official records and gives you a clear, plain-language status
+          report in minutes.
+        </p>
+        <div class="hero__actions">
+          <a href="#checker" class="btn btn--primary">Start a land check</a>
+          <a href="#how-it-works" class="btn btn--ghost">See how it works</a>
+        </div>
+        <div class="hero__stats">
+          <div><strong>&lt; 5 min</strong><span>Average report time</span></div>
+          <div><strong>Official</strong><span>Records sourced</span></div>
+          <div><strong>Plain</strong><span>Language results</span></div>
+        </div>
+      </div>
+
+      <div class="hero__art reveal" aria-hidden="true">
+        <div class="card-float card-float--1">
+          Land status — No disputes found, SUCCESS!
+        </div>
+        <div class="card-float card-float--2">
+          Parcel LR No. 2098/102 — Verified
+        </div>
+        <div class="card-float card-float--3">
+          Owner name match — Confirmed
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== CHECKER ===== -->
+  <section class="section section--alt" id="checker">
+    <div class="container">
+      <div class="section__head reveal">
+        <span class="eyebrow">The checker</span>
+        <h2>Enter the details. <span class="grad">Get a clear answer.</span></h2>
+        <p class="section__sub">
+          Input the parcel number or LR number of the land you want to verify.
+          Our bot will search official records and return a dispute status report.
+        </p>
+      </div>
+
+      <div class="checker reveal">
+        <!-- FORM CARD -->
+        <form class="checker__form" id="checkerForm" novalidate>
+          <h3>Check a parcel of land</h3>
+          <p class="checker__hint">Fields marked * are required.</p>
+
+          <div class="form__row">
+            <label class="field">
+              <span>Parcel / Plot number *</span>
+              <input type="text" name="parcel" placeholder="e.g. 2098/102" required />
+            </label>
+            <label class="field">
+              <span>LR Number (optional)</span>
+              <input type="text" name="lr" placeholder="e.g. LR No. 24567" />
+            </label>
+          </div>
+
+          <div class="form__row">
+            <label class="field">
+              <span>County *</span>
+              <select name="county" required>
+                <option value="" disabled selected>Select county</option>
+                <option>Nairobi</option>
+                <option>Mombasa</option>
+                <option>Kisumu</option>
+                <option>Nakuru</option>
+                <option>Kiambu</option>
+                <option>Machakos</option>
+                <option>Meru</option>
+                <option>Nyeri</option>
+                <option>Kakamega</option>
+                <option>Uasin Gishu</option>
+                <option>Other county</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Your email (for the report) *</span>
+              <input type="email" name="email" placeholder="you@example.com" required />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Owner name on the title (optional)</span>
+            <input type="text" name="owner" placeholder="e.g. John M. Kamau" />
+          </label>
+
+          <label class="check">
+            <input type="checkbox" name="consent" required />
+            <span>I confirm these details are for a legitimate verification request.</span>
+          </label>
+
+          <button type="submit" class="btn btn--primary btn--full" id="checkBtn">
+            Run land check
+          </button>
+
+          <p class="form__note" id="formNote" role="status"></p>
+        </form>
+
+        <!-- RESULT CARD -->
+        <div class="checker__result" id="checkerResult" aria-live="polite">
+          <div class="result result--empty" id="resultBox">
+            <div class="result__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/><line x1="8.5" y1="11" x2="13.5" y2="11"/></svg>
+            </div>
+            <h4>No check run yet</h4>
+            <p>Fill in the form and run a land check. Your dispute status report will appear here.</p>
+          </div>
+
+          <!-- Example of a successful result (uncomment / swap in when the bot responds):
+          <div class="result result--ok">
+            <div class="result__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <span class="result__badge result__badge--ok">No dispute found</span>
+            <h4>SUCCESS — Parcel 2098/102 is clear</h4>
+            <p>Our search of official records found no registered legal disputes against this parcel.</p>
+            <ul class="result__meta">
+              <li><strong>Parcel:</strong> 2098/102</li>
+              <li><strong>County:</strong> Nairobi</li>
+              <li><strong>Checked:</strong> 21 Dec 2026</li>
+            </ul>
+          </div>
+
+          <div class="result result--alert">
+            <div class="result__icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
+            <span class="result__badge result__badge--alert">Dispute recorded</span>
+            <h4>A legal dispute was found</h4>
+            <p>Official records show an active dispute on this parcel. We recommend getting professional legal advice before proceeding.</p>
+          </div>
+          -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== HOW IT WORKS ===== -->
+  <section class="section" id="how-it-works">
+    <div class="container">
+      <div class="section__head reveal">
+        <span class="eyebrow">How it works</span>
+        <h2>Three steps to <span class="grad">peace of mind.</span></h2>
+      </div>
+
+      <div class="grid grid--3">
+        <div class="feature reveal">
+          <div class="feature__num">01</div>
+          <h3>Enter the details</h3>
+          <p>Provide the parcel or LR number, county and the owner name on the title (if known).</p>
+        </div>
+        <div class="feature reveal">
+          <div class="feature__num">02</div>
+          <h3>Bot searches records</h3>
+          <p>Our bot checks official land records for registered disputes, cautions and restrictions.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="feature__num">03</div>
+          <h3>Get a clear report</h3>
+          <p>You receive a plain-language status report — no jargon, no guesswork, in minutes.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== WHAT YOU GET ===== -->
+  <section class="section section--alt" id="features">
+    <div class="container">
+      <div class="section__head reveal">
+        <span class="eyebrow">What you get</span>
+        <h2>Everything you need to <span class="grad">buy land safely.</span></h2>
+      </div>
+
+      <div class="grid grid--3">
+        <article class="service reveal">
+          <div class="service__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>Dispute status check</h3>
+          <p class="service__tag">Instant verification</p>
+          <p>Find out whether a parcel has an active legal dispute, caution or restriction before you commit any money.</p>
+          <ul class="ticks">
+            <li>Active dispute detection</li>
+            <li>Caution &amp; restriction flags</li>
+            <li>Clear yes / no outcome</li>
+          </ul>
+        </article>
+
+        <article class="service reveal">
+          <div class="service__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          </div>
+          <h3>Plain-language report</h3>
+          <p class="service__tag">Easy to understand</p>
+          <p>No legal jargon. Every report explains exactly what was found and what it means for your purchase.</p>
+          <ul class="ticks">
+            <li>Simple summary of findings</li>
+            <li>Record source noted</li>
+            <li>Delivered to your email</li>
+          </ul>
+        </article>
+
+        <article class="service reveal">
+          <div class="service__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <h3>Official sources</h3>
+          <p class="service__tag">Trusted records</p>
+          <p>Checks are run against official land registry records so you can make decisions with confidence.</p>
+          <ul class="ticks">
+            <li>Registry-sourced data</li>
+            <li>Up-to-date searches</li>
+            <li>Auditable check history</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== CTA / CONTACT ===== -->
+  <section class="section section--cta" id="contact">
+    <div class="container cta reveal">
+      <div class="cta__text">
+        <span class="eyebrow eyebrow--light">Need help?</span>
+        <h2>Talk to us before you buy.</h2>
+        <p>
+          Questions about a report, bulk checks for your organisation, or integrating
+          the Land Checker into your workflow? We'll get back to you within one business day.
+        </p>
+        <ul class="cta__contacts">
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+            <a href="mailto:info@smartexkenya.co.ke">info@smartexkenya.co.ke</a>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <a href="tel:+254710249296">+254 710 249 296</a>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            Nairobi, Kenya
+          </li>
+        </ul>
+        <a class="btn btn--ghost btn--light" href="https://smartex-kenya-systems.netlify.app/#contact">Back to main site</a>
+      </div>
+
+      <div class="cta__panel">
+        <h3>Why check with us?</h3>
+        <ul class="ticks ticks--light">
+          <li>Results in minutes, not weeks</li>
+          <li>Sourced from official land records</li>
+          <li>Written in plain language</li>
+          <li>Human support based in Kenya</li>
+        </ul>
+        <a href="#checker" class="btn btn--primary btn--full">Run a land check</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== FOOTER ===== -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__top">
+        <div class="footer__brand">
+          <a href="https://smartex-kenya-systems.netlify.app/" class="logo">
+            <span class="logo__text">Smartex <em>Kenya Systems</em></span>
+          </a>
+          <p class="footer__tagline">
+            Offline payments, smart metering and land intelligence built for Kenya.
+          </p>
+        </div>
+
+        <div class="footer__col">
+          <span class="footer__heading">Services</span>
+          <a href="https://smartex-kenya-systems.netlify.app/#services">Smartex Pay</a>
+          <a href="https://smartex-kenya-systems.netlify.app/#services">Smart Metering</a>
+          <a href="#checker">Land Checker Bot</a>
+        </div>
+
+        <div class="footer__col">
+          <span class="footer__heading">Company</span>
+          <a href="https://smartex-kenya-systems.netlify.app/#about">About us</a>
+          <a href="https://smartex-kenya-systems.netlify.app/#why-us">Why us</a>
+          <a href="#contact">Contact</a>
+        </div>
+
+        <div class="footer__col">
+          <span class="footer__heading">Reach us</span>
+          <a href="mailto:info@smartexkenya.co.ke">info@smartexkenya.co.ke</a>
+          <a href="tel:+254710249296">+254 710 249 296</a>
+          <span class="footer__address">Nairobi, Kenya</span>
+        </div>
+      </div>
+
+      <div class="footer__bottom">
+        <span>&copy; <span id="year"></span> A Product of INTACOMM GROUP KENYA. All rights reserved.</span>
+        <div class="footer__legal">
+          <a href="#">Privacy Policy</a>
+          <a href="#">Terms &amp; Conditions</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===== WHATSAPP FLOAT ===== -->
+  <a class="wa-float"
+     href="https://wa.me/254710249296?text=Hello%20Smartex%20Kenya%20Systems!%20I'd%20like%20to%20run%20a%20land%20check."
+     target="_blank"
+     rel="noopener noreferrer"
+     aria-label="Chat with us on WhatsApp">
+    <span class="wa-float__label">Chat with us</span>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+  </a>
+
+  <script src="script.js"></script>
+</body>
+</html>

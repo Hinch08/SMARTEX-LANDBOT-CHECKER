@@ -1,0 +1,20 @@
+# --- API ---
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.8
+pydantic-settings>=2.4
+
+# --- Database ---
+sqlalchemy>=2.0.30
+psycopg[binary]>=3.2
+alembic>=1.13
+
+# --- Scrapers (background workers ONLY) ---
+httpx>=0.27
+pymupdf>=1.24          # import name: fitz
+playwright>=1.46
+pykenyalaw             # new.kenyalaw.org judgments
+
+# --- PDF + QR certificate ---
+reportlab>=4.2
+qrcode[pil]>=7.4

@@ -1,0 +1,38 @@
+[Unit]
+Description=Smartex land due-diligence API (FastAPI / uvicorn)
+Documentation=https://smartex.africa
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=exec
+User=smartex
+Group=smartex
+WorkingDirectory=/srv/smartex
+
+# EnvironmentFile is applied AFTER Environment=, so /srv/smartex/.env wins.
+Environment=PLAYWRIGHT_BROWSERS_PATH=/srv/smartex/.cache/ms-playwright
+EnvironmentFile=-/srv/smartex/.env
+
+# Scrapers never run here — they are cron workers (AGENT.md §6).
+# One process: FastAPI is async and sync endpoints run in the threadpool,
+# so extra workers only cost RAM on the 1 GB micro shape.
+ExecStart=/srv/smartex/.venv/bin/uvicorn app.main:app \
+          --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGQUIT
+
+# Guard rails for a 1 GB box (drop MemoryMax if you ever see OOM restarts).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/smartex /var/log/smartex
+MemoryMax=800M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,26 @@
+# Smartex land-audit scrapers — installed to /etc/cron.d/smartex.
+#
+# /etc/cron.d format requires a user field:  min hour dom mon dow user command
+# Times are UTC — the deploy target runs Etc/UTC and we do NOT change a shared
+# box's timezone. EAT = UTC+3, so the equivalents are:
+#   gazette   14:15 UTC Fri  = 17:15 EAT Fri
+#   causelist every 30 min   = same
+#   kenyalaw  19:30 UTC daily = 22:30 EAT daily
+# flock -n keeps an overlapping run from piling up on a 1 GB box.
+#
+# NOTE: kenyalaw_worker REQUIRES one of --parcel / --query (mutually exclusive).
+# There is no --parcel-all flag. The nightly run casts a wide net with --query;
+# ad-hoc per-parcel runs are:  .venv/bin/python -m app.scrapers.kenyalaw_worker --parcel 209/1234
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+PLAYWRIGHT_BROWSERS_PATH=/srv/smartex/.cache/ms-playwright
+
+# Friday Kenya Gazette (defaults to the most recent Friday)
+15 14 * * 5   smartex cd /srv/smartex && flock -n /tmp/smartex-gazette.lock .venv/bin/python -m app.scrapers.gazette_worker >> /var/log/smartex/gazette.log 2>&1
+
+# Judiciary cause lists (Playwright — the expensive one; drop to `7 */2 * * *` if the box feels tight)
+*/30 * * * *  smartex cd /srv/smartex && flock -n /tmp/smartex-causelist.lock .venv/bin/python -m app.scrapers.causelist_worker >> /var/log/smartex/causelist.log 2>&1
+
+# Kenya Law judgments — wide net nightly
+30 19 * * *   smartex cd /srv/smartex && flock -n /tmp/smartex-kenyalaw.lock .venv/bin/python -m app.scrapers.kenyalaw_worker --query "land" --limit 25 >> /var/log/smartex/kenyalaw.log 2>&1

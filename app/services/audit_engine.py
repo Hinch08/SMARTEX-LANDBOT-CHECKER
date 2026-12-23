@@ -23,10 +23,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import func, literal, or_, select
+from sqlalchemy import String, func, literal, or_, select
 from sqlalchemy.orm import Session
 
-from app.config import Settings, get_settings
+from app.config import get_settings
 from app.models import (
     Audit,
     AuditFinding,
@@ -212,7 +212,7 @@ def _lr_conditions(column, norms: list[str]) -> list:
 def _party_conditions(column, seller_norm: Optional[str]) -> list:
     if not seller_norm:
         return []
-    needle = literal(seller_norm)
+    needle = literal(seller_norm, String)  # explicit type: no ambiguous PG bind
     return [
         # pg_trgm: greatest extent the needle is contained in a word-window of the text
         func.word_similarity(needle, column) >= get_settings().audit_party_similarity,
@@ -635,16 +635,18 @@ def extract_parcel_query(text: str) -> tuple[str, Optional[str], Optional[str]]:
     when the message is not a parcel query.
     """
     parts = [p.strip() for p in text.split("|")]
-    parcel = parts[0] if parts else ""
+    first = parts[0] if parts else ""
     mother = parts[1] if len(parts) > 1 and parts[1] else None
     seller = parts[2] if len(parts) > 2 and parts[2] else None
 
-    # Fall back to sniffing a parcel number out of free text ("audit LR 209/1234").
-    if not re.search(r"\d\s*/\s*\d", parcel):
-        m = re.search(
-            r"(?:L\.?\s?R\.?\s*(?:NO\.?)?\s*)?(\d{2,6}\s*/\s*\d{2,8}(?:\s*/\s*\d{1,4})?)",
-            text,
-            re.IGNORECASE,
-        )
-        parcel = m.group(1) if m else ""
+    # Sniff a parcel number out of the first segment
+    # ("audit LR 209/1234 please" -> "209/1234"); the pipe grammar
+    # ("<parcel> | <mother title> | <seller>") is parsed positionally above.
+    m = re.search(
+        r"(?:L\.?\s?R\.?\s*(?:NO\.?)?\s*)?"
+        r"(\d{2,6}\s*/\s*\d{2,8}(?:\s*/\s*\d{1,4})?)",
+        first,
+        re.IGNORECASE,
+    )
+    parcel = m.group(1) if m else ""
     return parcel, mother, seller

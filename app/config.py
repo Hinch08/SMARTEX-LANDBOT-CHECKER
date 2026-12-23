@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     mpesa_callback_url: str = ""  # empty -> {base_url}/mpesa/callback
 
     # --- product / audit tuning ---------------------------------------
-    report_price_kes: Decimal = Field(default=Decimal("50.00"), ge=0)
+    report_price_kes: Decimal = Field(default=Decimal("200.00"), ge=0)
     audit_party_similarity: float = Field(default=0.45, ge=0.0, le=1.0)
     audit_lr_similarity: float = Field(default=0.55, ge=0.0, le=1.0)
     whatsapp_reply_char_limit: int = 3800

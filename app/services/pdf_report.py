@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import uuid
 from datetime import datetime, timezone
 from typing import Iterable, Optional
@@ -118,10 +119,37 @@ def qr_image_bytes(payload: str, box_size: int = 8, border: int = 2) -> io.Bytes
     return buf
 
 
-def verify_payload(audit: Audit, pdf_digest: str) -> str:
-    """What the QR code encodes: live verification URL + PDF digest."""
+def content_digest(audit: Audit, findings: Iterable = ()) -> str:
+    """Deterministic digest of the *report facts* (not of the PDF bytes).
+
+    A file cannot contain its own SHA-256, so the QR code and the ``?sha256=``
+    verification parameter both carry this content digest, which anyone can
+    recompute from the published report. The PDF's own byte hash is stored
+    separately in ``audits.pdf_sha256`` (returned as ``X-Content-SHA256``).
+    """
+    rows = sorted(
+        f"{getattr(f, 'category', '')}|{getattr(f, 'severity', '')}|"
+        f"{getattr(f, 'title', '')}|{getattr(f, 'source_ref', None) or ''}"
+        for f in findings
+    )
+    payload = {
+        "report_id": str(audit.id),
+        "reference": audit.reference,
+        "verdict": audit.verdict,
+        "risk_score": audit.risk_score,
+        "findings_count": audit.findings_count,
+        "findings": rows,
+        "created_at": audit.created_at.isoformat() if audit.created_at else "",
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+
+
+def verify_payload(audit: Audit, digest: str) -> str:
+    """What the QR code encodes: live verification URL + content digest."""
     base = get_settings().base_url.rstrip("/")
-    return f"{base}/verify/{audit.id}?sha256={pdf_digest}"
+    return f"{base}/verify/{audit.id}?sha256={digest}"
 
 
 def build_certificate(audit: Audit, findings: Iterable, *, generated_at: Optional[datetime] = None) -> bytes:
@@ -143,12 +171,10 @@ def build_certificate(audit: Audit, findings: Iterable, *, generated_at: Optiona
         author="Smartex East Africa Systems",
     )
 
-    # Digest is computed over the body content first, then embedded via QR —
-    # the QR therefore certifies the exact report id + digest pair below.
-    digest_seed = hashlib.sha256(
-        f"{audit.id}|{audit.reference}|{audit.risk_score}|{audit.verdict}|{now.isoformat()}".encode()
-    ).hexdigest()
-    qr_buf = qr_image_bytes(verify_payload(audit, digest_seed))
+    # Digest of the report facts — embedded in the QR code and the footer so a
+    # printed certificate can always be re-verified against the live record.
+    digest = content_digest(audit, findings)
+    qr_buf = qr_image_bytes(verify_payload(audit, digest))
     qr = Image(qr_buf, width=30 * mm, height=30 * mm)
 
     story: list = []
@@ -211,7 +237,7 @@ def build_certificate(audit: Audit, findings: Iterable, *, generated_at: Optiona
         [
             [qr],
             [Paragraph("Scan to verify", styles["small"])],
-            [Paragraph(f"SHA-256 seed<br/>{digest_seed[:32]}\u2026", styles["small"])],
+            [Paragraph(f"Content SHA-256<br/>{digest[:32]}\u2026", styles["small"])],
         ],
         colWidths=[34 * mm],
     )
@@ -266,8 +292,9 @@ def build_certificate(audit: Audit, findings: Iterable, *, generated_at: Optiona
     story.append(
         Paragraph(
             f"Scan the QR code or open <b>{settings.base_url}/verify/{audit.id}</b> to "
-            f"re-confirm this certificate against the Smartex record. The stored digest of "
-            f"this report is <b>{digest_seed[:40]}\u2026</b>.",
+            f"re-confirm this certificate against the Smartex record. Its content digest "
+            f"is <b>{digest[:40]}\u2026</b> (the SHA-256 of the downloaded PDF file is "
+            f"published in the <code>X-Content-SHA256</code> header).",
             styles["body"],
         )
     )
@@ -296,19 +323,13 @@ def build_certificate(audit: Audit, findings: Iterable, *, generated_at: Optiona
 
 
 def pdf_digest(pdf_bytes: bytes) -> str:
-    """SHA-256 of the issued PDF — stored on ``audits.pdf_sha256``."""
+    """SHA-256 of the issued PDF bytes (file-integrity hash)."""
     return hashlib.sha256(pdf_bytes).hexdigest()
 
 
-def report_digest(audit: Audit) -> Optional[str]:
-    """Digest stored for a report, or a digest computed from its stored facts."""
-    if audit.pdf_sha256:
-        return audit.pdf_sha256
-    seed = (
-        f"{audit.id}|{audit.reference}|{audit.risk_score}|{audit.verdict}|"
-        f"{audit.findings_count}|{audit.created_at}"
-    )
-    return hashlib.sha256(seed.encode()).hexdigest()
+def report_digest(audit: Audit, findings: Optional[Iterable] = None) -> str:
+    """Digest a verifier should compare against (see :func:`content_digest`)."""
+    return content_digest(audit, findings if findings is not None else audit.findings)
 
 
 def report_id(value: str) -> uuid.UUID | None:

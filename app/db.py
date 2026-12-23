@@ -8,6 +8,7 @@ executed by scheduled CLI workers — never from a request handler.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -49,8 +50,9 @@ def get_db() -> Iterator[Session]:
         db.close()
 
 
+@contextmanager
 def session_scope() -> Iterator[Session]:
-    """Context manager for CLI workers / scrapers."""
+    """Context manager for CLI workers / scrapers (commit on success)."""
     db = SessionLocal()
     try:
         yield db

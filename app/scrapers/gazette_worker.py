@@ -135,14 +135,16 @@ def classify_notice(text: str) -> str:
         "national land commission" in t and "acquisition" in t
     ):
         return "NLC_COMPULSORY_ACQUISITION"
-    if re.search(r"\blost\b[^.]{0,60}\b(title|title deed|document)s?\b", t) or re.search(
-        r"\bsection\s*33\b|\bs\.?\s*33\b", t
+    if (
+        re.search(r"\blost\b[^.]{0,60}\b(title|title deed|document)s?\b", t)
+        or re.search(r"\b(title|title deed|document)s?\b[^.]{0,60}\blost\b", t)
+        or re.search(r"\bsection\s*33\b|\bs\.?\s*33\b", t)
     ):
         return "SECTION_33_LOST_TITLE"
     if "caution" in t and re.search(r"\b73\b|remov|withdraw|discontinu", t):
         return "SECTION_73_CAUTION_REMOVAL"
     if _BLOCK_RE.search(t) and re.search(
-        r"convert|now known as|renumber|re-number|subdivid|converted", t
+        r"convert|convers|now known as|renumber|re-number|subdivid", t
     ):
         return "LR_BLOCK_CONVERSION"
     return "OTHER"
@@ -180,6 +182,40 @@ def _extract_lr(block: str) -> tuple[Optional[str], Optional[str]]:
         raw = _collapse(m.group(1))
         return raw, normalize_parcel(raw)
     return None, ""
+
+
+def _merge_same_page_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse notices that share (page, L.R.) — my splitter often yields the
+    ``RE:`` header and the notice body as two blocks. Keep the strongest
+    classification and the richest text so the critical signal never loses.
+    """
+    priority = {
+        "SECTION_33_LOST_TITLE": 0,
+        "NLC_COMPULSORY_ACQUISITION": 1,
+        "SECTION_73_CAUTION_REMOVAL": 2,
+        "LR_BLOCK_CONVERSION": 3,
+        "OTHER": 4,
+    }
+    merged: dict[Any, dict[str, Any]] = {}
+    for idx, row in enumerate(rows):
+        # Rows without a parcel reference are never merged with each other.
+        key = (row["page_no"], row["lr_number_norm"]) if row["lr_number_norm"] else (
+            row["page_no"], f"__nolr_{idx}"
+        )
+        current = merged.get(key)
+        if current is None:
+            merged[key] = row
+            continue
+        if priority.get(row["notice_type"], 9) < priority.get(current["notice_type"], 9):
+            current["notice_type"] = row["notice_type"]
+        if len(row.get("body_excerpt") or "") > len(current.get("body_excerpt") or ""):
+            current["body_excerpt"] = row["body_excerpt"]
+            current["lr_number_raw"] = row.get("lr_number_raw") or current.get("lr_number_raw")
+        old_parties = current.get("parties_text") or ""
+        new_parties = row.get("parties_text") or ""
+        if new_parties and new_parties not in old_parties:
+            current["parties_text"] = (old_parties + " " + new_parties).strip()[:500]
+    return list(merged.values())
 
 
 def parse_pdf(pdf_bytes: bytes, *, gazette_date: date, pdf_url: str, pdf_sha256: str) -> list[dict[str, Any]]:
@@ -230,7 +266,7 @@ def parse_pdf(pdf_bytes: bytes, *, gazette_date: date, pdf_url: str, pdf_sha256:
                     }
                 )
             log.debug("page %s/%s -> %s notices", page_no, total, len(rows))
-    return rows
+    return _merge_same_page_rows(rows)
 
 
 # --------------------------------------------------------------------------

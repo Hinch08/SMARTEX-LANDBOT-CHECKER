@@ -178,6 +178,8 @@ class CourtCase(Base):
 
     __tablename__ = "court_cases"
     __table_args__ = (
+        # Named so ``ON CONFLICT (constraint="uq_court_case_fingerprint")`` in
+        # the workers resolves against both schema.sql and metadata.create_all().
         UniqueConstraint("fingerprint", name="uq_court_case_fingerprint"),
         CheckConstraint(
             f"source IN {CASE_SOURCES}",
@@ -201,7 +203,7 @@ class CourtCase(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=new_uuid
     )
-    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)  # dedupe key
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)  # sha1(source|case|date|url)
     source: Mapped[str] = mapped_column(String(24), default="causelist", nullable=False)
     court: Mapped[Optional[str]] = mapped_column(String(120))
     case_number: Mapped[str] = mapped_column(String(80), nullable=False)

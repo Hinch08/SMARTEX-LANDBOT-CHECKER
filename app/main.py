@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app import __version__
 from app.config import Settings, get_settings
 from app.db import get_db
-from app.models import Audit, AuditFinding, MpesaTransaction, WhatsAppMessage
+from app.models import Audit, MpesaTransaction, WhatsAppMessage
 from app.services import mpesa
 from app.services.audit_engine import (
     extract_parcel_query,
@@ -125,7 +125,12 @@ async def _handle_inbound(db: Session, msg) -> None:
         status="received",
     )
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Two deliveries of the same event raced — the other one owns it.
+        db.rollback()
+        return
 
     report_id: Optional[uuid.UUID] = None
     try:
@@ -573,19 +578,28 @@ async def mpesa_callback(request: Request, db: Session = Depends(get_db)):
                 select(Audit).where(Audit.reference == tx.account_reference).limit(1)
             )
         if audit is not None and audit.payment_status != "paid":
-            audit.payment_status = "paid"
-            audit.paid_at = datetime.now(timezone.utc)
-            db.commit()
-            base = settings.base_url.rstrip("/")
-            try:
-                await send_text(
-                    tx.phone_number or audit.phone_number or "",
-                    f"\u2705 Payment received (KES {tx.amount_kes or audit.price_kes}) \u2014 "
-                    f"thank you!\n\U0001f4c4 QR-stamped certificate: "
-                    f"{base}/certificate/{audit.id}\n"
-                    f"\U0001f4c4 View report: {base}/verify/{audit.id}",
+            required = Decimal(audit.price_kes)
+            paid_amount = tx.amount_kes if tx.amount_kes is not None else Decimal("0")
+            if required > 0 and paid_amount < required:
+                # Under-payment must never unlock a certificate.
+                logger.warning(
+                    "Under-payment for %s: received KES %s < required KES %s — stays locked",
+                    audit.reference, paid_amount, required,
                 )
-            except Exception:  # pragma: no cover
-                logger.exception("payment confirmation WhatsApp send failed")
+            else:
+                audit.payment_status = "paid"
+                audit.paid_at = datetime.now(timezone.utc)
+                db.commit()
+                base = settings.base_url.rstrip("/")
+                try:
+                    await send_text(
+                        tx.phone_number or audit.phone_number or "",
+                        f"\u2705 Payment received (KES {tx.amount_kes or audit.price_kes}) \u2014 "
+                        f"thank you!\n\U0001f4c4 QR-stamped certificate: "
+                        f"{base}/certificate/{audit.id}\n"
+                        f"\U0001f4c4 View report: {base}/verify/{audit.id}",
+                    )
+                except Exception:  # pragma: no cover
+                    logger.exception("payment confirmation WhatsApp send failed")
 
     return {"result_code": 0, "result_desc": "accepted"}

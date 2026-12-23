@@ -112,6 +112,17 @@ def normalize_hit(item: Any) -> Optional[dict[str, Any]]:
         m = CASE_RE.search(blob.upper())
         case_number = m.group(1) if m else None
     if not case_number:
+        # FRBR/akn permalinks, e.g. /akn/ke/judgment/keelc/2015/674/eng@2015-01-30
+        # -> court keelc, year 2015, sequence 674 -> "674/2015". Kenyan cause
+        # numbers read "<seq>/<year>" and the year is always 4 digits.
+        m = re.search(
+            r"/akn/[^/]+/(?:judgment|judgement|decision|order)/[a-z]+/(\d{4})/(\d+)",
+            url,
+            re.I,
+        )
+        if m:
+            case_number = f"{m.group(2)}/{m.group(1)}"
+    if not case_number:
         # Fall back to the URL slug, e.g. /judgement/keelc/2021/123 -> 123/2021
         m = re.search(r"/(\d{1,4})/(\d{1,4})/?(?:$|[?#])", url)
         if m:
@@ -125,7 +136,12 @@ def normalize_hit(item: Any) -> Optional[dict[str, Any]]:
 
     court = _as_text(_get(item, "court", "court_name", "tribunal")) or None
     if not court and url:
-        slug = re.search(r"/(ke[a-z]*)/", url, re.I)
+        # FRBR permalinks put the court code after the doc type —
+        # /akn/ke/judgment/keelc/2015/... — so prefer that over the first
+        # /ke*/ segment, which is just the country code ("ke").
+        slug = re.search(r"/(?:judgment|judgement|decision|order)/([a-z]+)/", url, re.I)
+        if slug is None:
+            slug = re.search(r"/(ke[a-z]*)/", url, re.I)
         if slug:
             court = {
                 "keelc": "Environment and Land Court",
@@ -202,10 +218,62 @@ def _search_with_pykenyalaw(query: str, limit: int) -> list[Any]:
     )
 
 
+def _extract_hits(html: str, limit: int) -> list[dict[str, Any]]:
+    """Pull judgment links out of a results fragment (HTML or JSON-wrapped)."""
+    hits: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for href, label in re.findall(
+        r"<a\s[^>]*href=[\"']([^\"']*(?:judgement|judgment|akn)[^\"']*)[\"'][^>]*>(.*?)</a>",
+        html,
+        re.IGNORECASE | re.DOTALL,
+    ):
+        if href in seen:
+            continue
+        seen.add(href)
+        title = re.sub(r"<[^>]+>|\s+", " ", label).strip()
+        if not title or title.lower() in {"download", "pdf", "html"}:
+            continue
+        hits.append({"url": href, "title": title})
+        if len(hits) >= limit:
+            break
+    return hits
+
+
 def _search_with_http(query: str, limit: int, timeout: float) -> list[dict[str, Any]]:
-    """Fallback: scrape ``new.kenyalaw.org`` search results with httpx."""
+    """Fallback: read kenyalaw.org's JSON search endpoint with httpx.
+
+    Two things matter here, both learned from the live box on 2026-12-23:
+
+    * ``settings.user_agent`` must look like a browser — Cloudflare answers
+      403 to ``SmartexLandAudit/1.0`` and 200 to a Chrome string.
+    * the HTML page ``/search/?q=...`` 403s even then, while
+      ``/search/api/documents/`` returns 200 JSON whose ``results_html``
+      field carries the very same anchors, so we parse that.
+    """
     settings = get_settings()
     headers = {"User-Agent": settings.user_agent}
+    params = {"page": 1, "search__all": f'(("{query}"))'}
+
+    try:
+        resp = httpx.get(
+            settings.kenyalaw_api_url,
+            params=params,
+            headers=headers,
+            timeout=timeout,
+            follow_redirects=True,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        fragment = payload.get("results_html") or payload.get("entity_results_html") or ""
+        hits = _extract_hits(fragment, limit)
+        if hits:
+            log.info("kenyalaw API: %s hit(s) for %r", len(hits), query)
+            return hits
+        log.info("kenyalaw API returned no parseable hits for %r", query)
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("kenyalaw API search failed (%s) — trying the HTML page", exc)
+
+    # Last resort: the classic HTML search page.
     resp = httpx.get(
         settings.kenyalaw_search_url,
         params={"q": query},
@@ -214,24 +282,7 @@ def _search_with_http(query: str, limit: int, timeout: float) -> list[dict[str, 
         follow_redirects=True,
     )
     resp.raise_for_status()
-
-    hits: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for href, label in re.findall(
-        r"<a\s[^>]*href=[\"']([^\"']*(?:judgement|judgment|akn)[^\"']*)[\"'][^>]*>(.*?)</a>",
-        resp.text,
-        re.IGNORECASE | re.DOTALL,
-    ):
-        if href in seen:
-            continue
-        seen.add(href)
-        title = re.sub(r"<[^>]+>|\s+", " ", label).strip()
-        if not title:
-            continue
-        hits.append({"url": href, "title": title})
-        if len(hits) >= limit:
-            break
-    return hits
+    return _extract_hits(resp.text, limit)
 
 
 def _enrich(hit: dict[str, Any], timeout: float) -> dict[str, Any]:

@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     gazette_base_url: str = "https://new.kenyalaw.org/gazettes"
     causelist_base_url: str = "https://causelist.court.go.ke"
     kenyalaw_search_url: str = "https://new.kenyalaw.org/search/"
+    # JSON search endpoint — the HTML search page is Cloudflare-protected, and
+    # pykenyalaw currently rejects the payload shape, so the httpx fallback
+    # reads this instead (results_html carries the same anchors).
+    kenyalaw_api_url: str = "https://kenyalaw.org/search/api/documents/"
     playwright_headless: bool = True
     # kenyalaw.org (Cloudflare) answers 403 to non-browser User-Agents, so the
     # scrapers must present a normal browser string. Verified 2026-12-23:

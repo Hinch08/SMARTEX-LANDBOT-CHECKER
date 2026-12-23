@@ -141,6 +141,11 @@ fi
 set_env APP_ENV       prod
 set_env BASE_URL      "$APP_BASE"
 set_env DATABASE_URL  "postgresql+psycopg://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}"
+# .env is created from .env.example once and then never rewritten (rsync
+# excludes it), so a stale USER_AGENT survives code updates. kenyalaw.org
+# 403s the old bot string; keep the browser one pinned here so re-running
+# the script repairs an existing .env too.
+set_env USER_AGENT    "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # --------------------------------------------------------------------------
 log "7/8  systemd + nginx"

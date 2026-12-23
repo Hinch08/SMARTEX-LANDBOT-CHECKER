@@ -91,6 +91,10 @@ if [[ "$SKIP_PLAYWRIGHT" != "1" ]]; then
   log "      playwright: system deps"
   "$APP_DIR/.venv/bin/playwright" install-deps chromium
   log "      playwright: chromium -> $APP_DIR/.cache/ms-playwright"
+  # /srv/smartex is still root-owned at this point (the chown happens in step 7),
+  # so hand the browser cache to the app user BEFORE the install runs as smartex.
+  mkdir -p "$APP_DIR/.cache"
+  chown -R "$APP_USER:$APP_USER" "$APP_DIR/.cache"
   sudo -u "$APP_USER" PLAYWRIGHT_BROWSERS_PATH="$APP_DIR/.cache/ms-playwright" \
     "$APP_DIR/.venv/bin/playwright" install chromium
 fi

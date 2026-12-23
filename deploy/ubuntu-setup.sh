@@ -171,7 +171,7 @@ install -m 644 "$APP_DIR/deploy/crontab.txt" /etc/cron.d/smartex
 # --------------------------------------------------------------------------
 log "8/8  verify"
 sleep 4
-systemctl --no-pager -u smartex status | sed -n '1,6p' || true
+systemctl status smartex --no-pager | sed -n '1,8p' || true
 printf '\nhealth: '
 curl -fsS --max-time 10 "http://127.0.0.1:${LISTEN_PORT}/health" \
   && printf '\n\nAPI is up.\n' \

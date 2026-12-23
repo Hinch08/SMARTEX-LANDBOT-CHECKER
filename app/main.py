@@ -58,6 +58,9 @@ app = FastAPI(
 
 _SEVERITY_EMOJI = {"critical": "\U0001f534", "warning": "\U0001f7e1", "info": "\U0001f7e2"}
 _VERDICT_EMOJI = {"CLEAR": "\u2705", "REVIEW": "\u26a0\ufe0f", "HIGH_RISK": "\U0001f6ab"}
+# Em dash, hoisted out of f-string expressions: Python < 3.12 raises
+# "f-string expression part cannot include a backslash" for "\u2014" inside {...}.
+_DASH = "\u2014"
 
 
 # ==========================================================================
@@ -424,11 +427,11 @@ def _verify_html(audit: Audit, digest: str, digest_ok: bool, url: str) -> str:
 </header>
 <div class="meta">
   <b>Parcel number</b><span>{html.escape(audit.parcel_number_raw)}</span>
-  <b>Mother title</b><span>{html.escape(audit.mother_title or "\u2014")}</span>
-  <b>Name searched</b><span>{html.escape(audit.seller_name or "\u2014")}</span>
+  <b>Mother title</b><span>{html.escape(audit.mother_title or _DASH)}</span>
+  <b>Name searched</b><span>{html.escape(audit.seller_name or _DASH)}</span>
   <b>Signals found</b><span>{audit.findings_count} ({audit.critical_count} critical, {audit.warning_count} warning)</span>
-  <b>Generated</b><span>{html.escape(audit.created_at.strftime("%Y-%m-%d %H:%M UTC") if audit.created_at else "\u2014")}</span>
-  <b>Phone</b><span>{html.escape(audit.phone_number or "\u2014")}</span>
+  <b>Generated</b><span>{html.escape(audit.created_at.strftime("%Y-%m-%d %H:%M UTC") if audit.created_at else _DASH)}</span>
+  <b>Phone</b><span>{html.escape(audit.phone_number or _DASH)}</span>
 </div>
 <ul>{findings_html}</ul>
 {pay_html}

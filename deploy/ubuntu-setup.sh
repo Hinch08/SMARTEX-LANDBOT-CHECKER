@@ -152,6 +152,12 @@ systemctl daemon-reload
 systemctl enable --now smartex >/dev/null
 
 install -m 644 "$APP_DIR/deploy/nginx-smartex.conf" /etc/nginx/sites-available/smartex
+# Certbot's nginx installer matches on server_name, so the block must carry
+# the real hostname — otherwise "Could not automatically find a matching
+# server block" and the issued cert never gets installed.
+if [[ -n "$DOMAIN" ]]; then
+  sed -i "s/^\(\s*\)server_name _;/\1server_name ${DOMAIN};/" /etc/nginx/sites-available/smartex
+fi
 ln -sf /etc/nginx/sites-available/smartex /etc/nginx/sites-enabled/smartex
 rm -f /etc/nginx/sites-enabled/default
 nginx -t >/dev/null 2>&1 && systemctl reload nginx

@@ -29,6 +29,7 @@ import re
 import sys
 from datetime import date, datetime, timezone
 from typing import Any, Optional
+from urllib.parse import urljoin
 
 import httpx
 from sqlalchemy import func
@@ -100,9 +101,25 @@ def _as_date(value: Any) -> Optional[date]:
     return None
 
 
+def _absolute_url(url: str) -> str:
+    """Canonicalise a kenyalaw href to an absolute ``https://new.kenyalaw.org/...``.
+
+    The HTTP fallback (``_extract_hits``) returns root-relative hrefs like
+    ``/akn/ke/judgment/...`` while ``pykenyalaw`` returns absolute ones. The
+    fingerprint hashes the URL, so the two spellings used to produce two
+    different SHA-1s for the *same* judgment — the duplicate rows seen in
+    ``court_cases`` on 2026-12-23. Every path now goes through here, so
+    both spellings collapse onto one canonical key.
+    """
+    if not url:
+        return url
+    settings = get_settings()
+    return urljoin(settings.kenyalaw_search_url, url)
+
+
 def normalize_hit(item: Any) -> Optional[dict[str, Any]]:
     """Turn a pykenyalaw/HTTP hit into a ``court_cases`` row payload."""
-    url = _as_text(_get(item, "url", "link", "href", "permalink"))
+    url = _absolute_url(_as_text(_get(item, "url", "link", "href", "permalink")))
     title = _as_text(_get(item, "title", "case_name", "name", "heading"))
     body = _as_text(_get(item, "text", "body", "content", "judgment", "summary", default=""))
     blob = f"{title}\n{body}"
@@ -329,9 +346,8 @@ def _enrich(hit: dict[str, Any], timeout: float) -> dict[str, Any]:
     url = hit.get("url")
     if not url:
         return hit
-    if url.startswith("/"):
-        base = re.match(r"^(https?://[^/]+)", settings.kenyalaw_search_url)
-        url = (base.group(1) if base else "") + url
+    url = _absolute_url(url)
+    if hit.get("url") != url:
         hit["url"] = url
     try:
         resp = httpx.get(

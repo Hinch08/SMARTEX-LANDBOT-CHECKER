@@ -25,7 +25,8 @@ import argparse
 import hashlib
 import re
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 from sqlalchemy import func
@@ -91,6 +92,105 @@ def extract_subject_lr(*texts: str) -> tuple[Optional[str], str]:
 def fingerprint(source: str, case_number: str, doc_date: Optional[date], url: str) -> str:
     key = f"{source}|{case_number}|{doc_date.isoformat() if doc_date else ''}|{url}"
     return hashlib.sha1(key.encode("utf-8")).hexdigest()
+
+
+# --------------------------------------------------------------------------
+# SPA helpers
+# --------------------------------------------------------------------------
+
+def _dismiss_overlays(page: Any) -> None:
+    """Close the welcome-tour modal so it cannot swallow the search click.
+
+    The portal greets first-time visitors with a 5-step tour dialog whose
+    backdrop sits over the "Get Causelist" button.
+    """
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    for selector in ("text=Skip Tour", "button:has-text('Skip Tour')"):
+        try:
+            page.click(selector, timeout=1500)
+            log.info("dismissed welcome-tour overlay")
+            return
+        except PlaywrightTimeout:
+            continue
+    try:
+        page.keyboard.press("Escape")
+    except Exception:  # noqa: BLE001 - overlay dismissal is best-effort
+        pass
+
+
+def _search_causelist(page: Any, *, court: Optional[str], for_date: Optional[date]) -> None:
+    """Fill the portal's search form and press "Get Causelist".
+
+    ``causelist.court.go.ke`` is a JS single-page app: the landing page has
+    a search form and *no* results table (verified 2026-12-23), so waiting
+    for ``table`` on the raw page can never succeed. The form is:
+    Court Rank / Station / Division selects, Start Date + End Date inputs,
+    then a "Get Causelist" button.
+    """
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    today = date.today()
+    start = (for_date or (today - timedelta(days=7))).isoformat()
+    end = (for_date or today).isoformat()
+
+    if court:
+        try:
+            # First <select> on the page is "Court Rank".
+            page.locator("select").first.select_option(
+                label=re.compile(re.escape(court), re.I), timeout=5000
+            )
+        except Exception as exc:  # noqa: BLE001 - filter is optional
+            log.info("could not pick court %r (%s) — using the site default", court, exc)
+
+    try:
+        date_inputs = page.locator("input[type='date']")
+        count = date_inputs.count()
+        if count >= 1:
+            date_inputs.nth(0).fill(start, timeout=3000)
+        if count >= 2:
+            date_inputs.nth(1).fill(end, timeout=3000)
+    except PlaywrightTimeout:
+        log.info("date inputs not fillable — scraping the default list")
+
+    for selector in (
+        "button:has-text('Get Causelist')",
+        "text=Get Causelist",
+        "button[type='submit']",
+        "input[type='submit']",
+    ):
+        try:
+            page.click(selector, timeout=2000)
+            log.info("submitted causelist search via %s", selector)
+            break
+        except PlaywrightTimeout:
+            continue
+    else:
+        log.warning("no search button found — waiting for results anyway")
+
+    try:
+        page.wait_for_load_state("networkidle", timeout=15_000)
+    except PlaywrightTimeout:
+        pass  # SPAs often keep a connection open; the table wait covers it
+
+
+def _diagnose(page: Any) -> str:
+    """Persist a screenshot + HTML snapshot so a failed run is debuggable."""
+    detail = ""
+    try:
+        out = Path("artifacts")
+        out.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        page.screenshot(path=str(out / f"causelist_{stamp}.png"), full_page=True)
+        (out / f"causelist_{stamp}.html").write_text(page.content(), encoding="utf-8")
+        detail = f" snapshot=artifacts/causelist_{stamp}.png"
+    except Exception as exc:  # noqa: BLE001 - diagnostics must never mask the error
+        detail = f" (snapshot failed: {exc})"
+    body = _collapse(page.inner_text("body"))[:600]
+    return (
+        f"cause-list page rendered no results table "
+        f"[url={page.url} title={page.title()!r}{detail}] — body starts: {body!r}"
+    )
 
 
 # --------------------------------------------------------------------------
@@ -163,39 +263,31 @@ def scrape_causelist(
         log.info("Opening %s", base)
         page.goto(base, wait_until="domcontentloaded", timeout=60_000)
 
-        # Best-effort filtering: try a date picker / court select if present.
-        if for_date:
+        # The portal is a JS SPA: the landing page shows a search form and no
+        # results table until "Get Causelist" is pressed (verified 2026-12-23),
+        # and a welcome-tour modal can swallow clicks — dismiss it first.
+        _dismiss_overlays(page)
+        try:
+            page.wait_for_selector("table, [role='table']", timeout=8_000)
+        except PlaywrightTimeout:
+            _search_causelist(page, court=court, for_date=for_date)
             try:
-                page.fill("input[type='date']", for_date.isoformat(), timeout=3000)
-            except PlaywrightTimeout:
-                try:
-                    page.fill("input[name*='date']", for_date.strftime("%d/%m/%Y"), timeout=2000)
-                except PlaywrightTimeout:
-                    log.info("No date filter input found — scraping the default list")
-        if court:
-            try:
-                page.select_option("select", label=re.compile(re.escape(court), re.I), timeout=3000)
-            except PlaywrightTimeout:
-                log.info("No court select matched '%s' — continuing", court)
-        for selector in ("button[type='submit']", "input[type='submit']", "text=Search"):
-            try:
-                page.click(selector, timeout=1500)
-                page.wait_for_load_state("domcontentloaded")
-                break
-            except PlaywrightTimeout:
-                continue
-
-        page.wait_for_selector("table", timeout=30_000)
+                page.wait_for_selector("table, [role='table']", timeout=45_000)
+            except PlaywrightTimeout as exc:
+                raise RuntimeError(_diagnose(page)) from exc
         page.wait_for_timeout(1500)  # let XHR rows render
 
         doc_date_default = for_date
         court_default = court or _collapse(page.title()) or "Court"
-        rows = page.query_selector_all("table tr")
+        rows = page.query_selector_all("table tr, [role='table'] [role='row']")
         log.info("Found %s table rows", len(rows))
 
         detail_budget = max_details
         for row in rows:
-            cells = [_collapse(c.inner_text()) for c in row.query_selector_all("td")]
+            cells = [
+                _collapse(c.inner_text())
+                for c in row.query_selector_all("td, [role='cell'], [role='gridcell']")
+            ]
             if not cells:
                 continue  # header row
             link = row.query_selector("a[href]")

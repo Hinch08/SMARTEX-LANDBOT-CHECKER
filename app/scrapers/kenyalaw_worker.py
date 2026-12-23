@@ -218,22 +218,60 @@ def _search_with_pykenyalaw(query: str, limit: int) -> list[Any]:
     )
 
 
+def _strip_tags(html: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
+
+
 def _extract_hits(html: str, limit: int) -> list[dict[str, Any]]:
-    """Pull judgment links out of a results fragment (HTML or JSON-wrapped)."""
+    """Pull judgments out of a results fragment (HTML or JSON-wrapped).
+
+    Each result is an ``<li class="... hit ...">`` containing the title
+    anchor *and* a snippet with party names and the court. Keeping the
+    snippet matters: the judgment detail pages sit behind an AWS WAF
+    challenge (``202`` + ``x-amzn-waf-action: challenge`` + empty body), so
+    this fragment is the only text we can reliably get — and it is enough
+    for party / L.R. matching. Anchor-only extraction used to discard it.
+
+    The "Download" anchors pointing at ``.../source`` are skipped: same
+    judgment, different URL, which would fingerprint as a duplicate row.
+    """
     hits: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for href, label in re.findall(
-        r"<a\s[^>]*href=[\"']([^\"']*(?:judgement|judgment|akn)[^\"']*)[\"'][^>]*>(.*?)</a>",
-        html,
-        re.IGNORECASE | re.DOTALL,
-    ):
+
+    blocks = re.findall(r"<li\b[^>]*\bhit\b[^>]*>.*?</li>", html, re.I | re.S)
+    if not blocks:
+        blocks = [html]  # older/other markup: treat the whole fragment as one
+
+    for block in blocks:
+        m = re.search(
+            r"<a\s[^>]*href=[\"']([^\"']*(?:judgement|judgment|akn)[^\"']*)[\"']"
+            r"[^>]*>(.*?)</a>",
+            block,
+            re.I | re.S,
+        )
+        if not m:
+            continue
+        href, label = m.group(1), m.group(2)
         if href in seen:
             continue
-        seen.add(href)
-        title = re.sub(r"<[^>]+>|\s+", " ", label).strip()
+        title = _strip_tags(label)
         if not title or title.lower() in {"download", "pdf", "html"}:
             continue
-        hits.append({"url": href, "title": title})
+        seen.add(href)
+
+        # Body = the block minus the anchor label we already used as title.
+        body = _strip_tags(block.replace(label, " ", 1))
+        # Snippets are ellipsised with "[...]" — trim around them, they mark
+        # where kenyalaw.org cut the excerpt, not real content.
+        body = re.sub(r"\[\s*\.\.\.\s*\]", " ", body)
+        body = re.sub(r"\s+", " ", body).strip()
+        if body in {title, "Download"}:
+            body = ""
+
+        hit: dict[str, Any] = {"url": href, "title": title}
+        if body:
+            hit["text"] = body
+        hits.append(hit)
         if len(hits) >= limit:
             break
     return hits
@@ -303,7 +341,15 @@ def _enrich(hit: dict[str, Any], timeout: float) -> dict[str, Any]:
             follow_redirects=True,
         )
         resp.raise_for_status()
-        text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", resp.text, flags=re.I | re.S)
+        # The detail pages sit behind an AWS WAF: it answers 202 with
+        # `x-amzn-waf-action: challenge` and Content-Length 0. That is a 2xx,
+        # so raise_for_status() passes — but there is no text, and assigning
+        # it would erase the snippet already captured from the search payload.
+        raw = resp.text.strip()
+        if not raw:
+            log.info("no body for %s (WAF challenge?) — keeping search snippet", url)
+            return hit
+        text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", raw, flags=re.I | re.S)
         text = re.sub(r"<[^>]+>", " ", text)
         hit["text"] = re.sub(r"\s+", " ", text).strip()[:20000]
     except httpx.HTTPError as exc:

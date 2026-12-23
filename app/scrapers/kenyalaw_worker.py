@@ -166,23 +166,35 @@ def normalize_hit(item: Any) -> Optional[dict[str, Any]]:
 # --------------------------------------------------------------------------
 
 def _search_with_pykenyalaw(query: str, limit: int) -> list[Any]:
-    """Duck-typed adapter over ``pykenyalaw`` (import name: ``kenyalaw``)."""
+    """Adapter over ``pykenyalaw``.
+
+    The distribution and the import name are both ``pykenyalaw`` (an earlier
+    revision imported ``kenyalaw``, which does not exist, so this path always
+    fell through to the HTTP fallback). Its documented API is::
+
+        from pykenyalaw import Client, SearchRequest
+        Client().search(SearchRequest(query="land"))
+
+    which streams result objects exposing ``title`` / ``url`` / ``date`` /
+    ``citation`` attributes — ``normalize_hit`` already reads objects as well
+    as dicts, so the results are passed straight through.
+    """
     import importlib
 
-    module = importlib.import_module("kenyalaw")
+    module = importlib.import_module("pykenyalaw")
+    client_cls = getattr(module, "Client", None)
+    request_cls = getattr(module, "SearchRequest", None)
 
+    if callable(client_cls) and callable(request_cls):
+        client = client_cls()
+        hits = client.search(request_cls(query=query))
+        return list(hits)[:limit]
+
+    # Older/alternate shapes the package might expose.
     for attr in ("search", "search_judgments", "search_judgements", "query"):
         fn = getattr(module, attr, None)
         if callable(fn):
-            hits = fn(query)
-            return list(hits)[:limit]
-
-    for cls_name in ("Judgement", "Judgment", "Judiciary", "JudiciaryCase"):
-        cls = getattr(module, cls_name, None)
-        search = getattr(cls, "search", None) if cls is not None else None
-        if callable(search):
-            hits = search(query)
-            return list(hits)[:limit]
+            return list(fn(query))[:limit]
 
     raise RuntimeError(
         "pykenyalaw exposed no recognisable search entrypoint "

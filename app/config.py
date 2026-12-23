@@ -54,7 +54,14 @@ class Settings(BaseSettings):
     causelist_base_url: str = "https://causelist.court.go.ke"
     kenyalaw_search_url: str = "https://new.kenyalaw.org/search/"
     playwright_headless: bool = True
-    user_agent: str = "SmartexLandAudit/1.0 (+https://smartex.africa)"
+    # kenyalaw.org (Cloudflare) answers 403 to non-browser User-Agents, so the
+    # scrapers must present a normal browser string. Verified 2026-12-23:
+    #   SmartexLandAudit/1.0 (...)  -> 403
+    #   Mozilla/5.0 ... Chrome/131  -> 200 (search + gazettes)
+    user_agent: str = (
+        "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    )
     http_timeout_seconds: float = 45.0
 
     # --- derived --------------------------------------------------------

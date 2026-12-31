@@ -61,7 +61,7 @@ smartex-land-audit/
     ├── config.py           # pydantic-settings (BaseSettings) reading .env
     ├── db.py               # engine, SessionLocal, get_db / session_scope
     ├── models.py           # SQLAlchemy 2.0 ORM (3NF)
-    ├── main.py             # FastAPI: /webhook, /verify/{id}, /certificate/{id}, /mpesa/*
+    ├── main.py             # FastAPI: /webhook, /twilio/webhook, /verify/{id}, /certificate/{id}, /mpesa/*
     ├── scrapers/
     │   ├── __init__.py     # get_logger() + record_run() (scrape_runs audit trail)
     │   ├── gazette_worker.py    # Friday Kenya Gazette PDF indexer (httpx + PyMuPDF)
@@ -71,12 +71,15 @@ smartex-land-audit/
         ├── audit_engine.py  # parcel normalization + unified SQL cross-check + scoring
         ├── pdf_report.py    # in-memory QR-stamped ReportLab certificate
         ├── whatsapp.py      # Graph API v27.0 sender + HMAC verification
+        ├── twilio_whatsapp.py # Twilio REST sender + X-Twilio-Signature verification
         └── mpesa.py         # Daraja STK Push + provider-agnostic callback parsing
 ```
 
 > `app/services/mpesa.py` is the only file added beyond the spec's structure;
 > it keeps payment logic out of `main.py` while the M-Pesa **callback route**
-> still lives in `main.py` as specified.
+> still lives in `main.py` as specified. `twilio_whatsapp.py` is the
+> secondary (sandbox) channel: both channels share `_handle_inbound` /
+> `run_audit`, only the signature scheme and outbound API differ.
 
 ---
 
@@ -122,6 +125,7 @@ Any schema change must be made in **both** `schema.sql` and `app/models.py`.
 |--------|-------|---------|
 | GET | `/webhook` | Meta subscription verification (`hub.verify_token`) |
 | POST | `/webhook` | Inbound WhatsApp messages — HMAC-verified, idempotent by `wamid` |
+| POST | `/twilio/webhook` | Inbound WhatsApp via Twilio (form-encoded, `X-Twilio-Signature`, idempotent by `MessageSid`) |
 | GET | `/verify/{report_id}` | Public report page (`?format=json`, `?sha256=` digest check) |
 | GET | `/certificate/{report_id}` | QR-stamped PDF (HTTP `402` until paid when priced) |
 | POST | `/mpesa/stkpush` | Initiate STK Push `{reference, phone_number}` |

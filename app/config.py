@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     whatsapp_access_token: str = ""
     whatsapp_phone_number_id: str = ""
 
+    # --- Twilio WhatsApp (secondary channel — sandbox / demo) ----------
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""       # validates inbound X-Twilio-Signature
+    twilio_api_key_sid: str = ""      # SK... — outbound auth (revocable)
+    twilio_api_key_secret: str = ""
+    twilio_whatsapp_from: str = ""    # e.g. "whatsapp:+14155238886"
+
     # --- M-Pesa STK Push (Daraja; Pay Hero compatible callback) --------
     mpesa_provider: str = "daraja"
     mpesa_env: str = "sandbox"

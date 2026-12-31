@@ -24,3 +24,7 @@ PLAYWRIGHT_BROWSERS_PATH=/srv/smartex/.cache/ms-playwright
 
 # Kenya Law judgments — wide net nightly
 30 19 * * *   smartex cd /srv/smartex && flock -n /tmp/smartex-kenyalaw.lock .venv/bin/python -m app.scrapers.kenyalaw_worker --query "land" --limit 25 >> /var/log/smartex/kenyalaw.log 2>&1
+
+# Nightly DB backup (05:17 EAT) — pg_dump -Fc, verify, 14-day rotation.
+# Script: deploy/backup.sh; archives: /home/smartex/backups; log: backup.log
+17 2 * * *   smartex /srv/smartex/deploy/backup.sh >> /var/log/smartex/backup.log 2>&1

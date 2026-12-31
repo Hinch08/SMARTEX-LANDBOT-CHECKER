@@ -1,9 +1,9 @@
 """FastAPI entrypoint — webhooks, verification page and M-Pesa callback.
 
 ARCHITECTURE RULE (spec §2): this module only ever talks to PostgreSQL and to
-the two outbound APIs (Meta Graph, M-Pesa). No Playwright, no PyMuPDF, no
+the outbound APIs (Meta Graph, Twilio, M-Pesa). No Playwright, no PyMuPDF, no
 scraping — those live in ``app/scrapers`` and run as scheduled CLI workers.
-Every webhook answers Meta with a fast ``200 OK``.
+Every webhook answers its caller with a fast ``200 OK``.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from app import __version__
 from app.config import Settings, get_settings
 from app.db import get_db
 from app.models import Audit, MpesaTransaction, WhatsAppMessage
-from app.services import mpesa
+from app.services import mpesa, twilio_whatsapp
 from app.services.audit_engine import (
     extract_parcel_query,
     format_help,
@@ -111,7 +111,16 @@ async def webhook_receive(request: Request, db: Session = Depends(get_db)):
     return {"status": "ok"}
 
 
-async def _handle_inbound(db: Session, msg) -> None:
+async def _handle_inbound(
+    db: Session,
+    msg,
+    *,
+    send=send_text,
+    seen=mark_seen,
+) -> None:
+    """Idempotent ingest + audit + reply. Channel-agnostic: the Meta route
+    uses the default Graph sender/read-receipt; the Twilio route injects its
+    REST sender and a no-op receipt."""
     if not msg.wamid:
         return
     existing = db.scalar(
@@ -137,7 +146,7 @@ async def _handle_inbound(db: Session, msg) -> None:
 
     report_id: Optional[uuid.UUID] = None
     try:
-        await mark_seen(msg.phone_number, msg.wamid)
+        await seen(msg.phone_number, msg.wamid)
         text = (msg.text or "").strip()
 
         if not text:
@@ -152,7 +161,7 @@ async def _handle_inbound(db: Session, msg) -> None:
         else:
             reply, report_id = _handle_audit(db, text, msg.phone_number)
 
-        await send_text(msg.phone_number, reply)
+        await send(msg.phone_number, reply)
 
         db.rollback()
         fresh = db.scalar(
@@ -174,7 +183,7 @@ async def _handle_inbound(db: Session, msg) -> None:
             fresh.error = str(exc)[:2000]
             db.commit()
         try:
-            await send_text(
+            await send(
                 msg.phone_number,
                 "\u26a0\ufe0f Sorry — something went wrong running your audit. "
                 "Please reply with the parcel number again.",
@@ -253,6 +262,56 @@ async def _handle_pay(
         f"certificate.",
         audit.id,
     )
+
+
+# ==========================================================================
+# Twilio WhatsApp webhook (secondary channel — sandbox/demo)
+# ==========================================================================
+
+async def _noop(*_args: Any, **_kwargs: Any) -> None:
+    """Twilio has no read-receipt API — replaces mark_seen."""
+
+
+def _external_url(request: Request) -> str:
+    """Reconstruct the public URL Twilio signed.
+
+    nginx terminates TLS and proxies over plain HTTP, so the scheme comes
+    from ``X-Forwarded-Proto`` (set in nginx-smartex.conf) — the signature
+    must be computed over exactly ``https://bot.../twilio/webhook``.
+    """
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "https"
+    host = request.headers.get("host") or request.url.netloc
+    url = f"{proto}://{host}{request.url.path}"
+    query = request.url.query
+    if query:
+        url = f"{url}?{query}"
+    return url
+
+
+@app.post("/twilio/webhook")
+async def twilio_webhook(request: Request, db: Session = Depends(get_db)):
+    """Inbound WhatsApp events via Twilio (form-encoded, unlike Meta's JSON).
+
+    1. ``X-Twilio-Signature`` verification (reject before touching the DB);
+    2. idempotent ingest by ``MessageSid`` (Twilio redelivers);
+    3. the same fast SQL cross-check + reply flow as the Meta channel.
+    """
+    form = {str(k): str(v) for k, v in (await request.form()).items()}
+    if not twilio_whatsapp.verify_signature(
+        _external_url(request), form, request.headers.get("X-Twilio-Signature")
+    ):
+        logger.warning("Rejected Twilio webhook with invalid X-Twilio-Signature")
+        return JSONResponse({"error": "invalid signature"}, status_code=403)
+
+    msg = twilio_whatsapp.parse_form(form)
+    if msg is not None:
+        try:
+            await _handle_inbound(
+                db, msg, send=twilio_whatsapp.send_text, seen=_noop
+            )
+        except Exception:  # never let one message break the batch
+            logger.exception("Failed handling twilio sid=%s", msg.wamid)
+    return {"status": "ok"}
 
 
 # ==========================================================================
